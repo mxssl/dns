@@ -1,18 +1,19 @@
+// Package output renders API responses.
 package output
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+
 	"github.com/tidwall/pretty"
 )
 
-// Print is used to print output json
-func Print(b []byte, raw bool) {
+// Print writes the JSON document b to w, colorized unless raw is set.
+func Print(w io.Writer, b []byte, raw bool) error {
 	if !raw {
-		result := pretty.Color(b, nil)
-		fmt.Println(string(result))
+		b = pretty.Color(b, nil)
 	}
-
-	if raw {
-		fmt.Println(string(b))
-	}
+	_, err := fmt.Fprintln(w, string(bytes.TrimSpace(b)))
+	return err
 }
