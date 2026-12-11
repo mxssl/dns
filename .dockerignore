@@ -1,6 +1,10 @@
-screen.png
-.goreleaser.yml
-LICENSE
-README.md
 .git
+.github
+.idea
 dist/
+dns
+*.md
+LICENSE
+Dockerfile
+.dockerignore
+.goreleaser.yml

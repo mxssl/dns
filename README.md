@@ -1,6 +1,7 @@
 # dns
 
-`dns` is a simple CLI tool for [DNS-LG API](http://www.dns-lg.com)
+`dns` is a small CLI for the [DNS-LG API](http://www.dns-lg.com): look up any
+DNS record type through a choice of public resolvers and get the answer as JSON.
 
 ```sh
 dns a github.com
@@ -27,65 +28,45 @@ dns a github.com
 
 ## Install
 
-### Download compiled binary
+### Prebuilt binaries
 
-- [Linux amd64](https://github.com/mxssl/dns/releases/download/latest/dns_Linux_x86_64.tar.gz)
-- [MacOS amd64](https://github.com/mxssl/dns/releases/download/latest/dns_darwin_amd64.tar.gz)
-- [MacOS arm64](https://github.com/mxssl/dns/releases/download/latest/dns_darwin_arm64.tar.gz)
+Binaries for Linux and macOS (amd64 and arm64) are attached to every
+[GitHub release](https://github.com/mxssl/dns/releases/latest).
 
-### Examples
-
-Linux amd64:
-
-```bash
-wget https://github.com/mxssl/dns/releases/download/latest/dns_linux_amd64.tar.gz
-tar zvxf dns_linux_amd64.tar.gz
-mv dns /usr/local/bin/dns
-chmod +x /usr/local/bin/dns
-rm dns_linux_amd64.tar.gz
+```sh
+# Pick one of: linux_amd64, linux_arm64, darwin_amd64, darwin_arm64
+PLATFORM=linux_amd64
+curl -fsSLO "https://github.com/mxssl/dns/releases/latest/download/dns_${PLATFORM}.tar.gz"
+tar -xzf "dns_${PLATFORM}.tar.gz" dns
+sudo install -m 0755 dns /usr/local/bin/dns
+rm "dns_${PLATFORM}.tar.gz" dns
 ```
 
-MacOS amd64:
+Checksums for every archive are published in `checksums.txt` on the release page.
 
-```bash
-wget https://github.com/mxssl/dns/releases/download/latest/dns_darwin_amd64.tar.gz
-tar zvxf dns_darwin_amd64.tar.gz
-mv dns /usr/local/bin/dns
-chmod +x /usr/local/bin/dns
-rm dns_darwin_amd64.tar.gz
-```
+### Go
 
-MacOS arm64:
+Requires Go 1.27.5 or newer.
 
-```bash
-wget https://github.com/mxssl/dns/releases/download/latest/dns_darwin_arm64.tar.gz
-tar zvxf dns_darwin_arm64.tar.gz
-mv dns /usr/local/bin/dns
-chmod +x /usr/local/bin/dns
-rm dns_darwin_arm64.tar.gz
-```
-
-Golang
-
-```bash
+```sh
 go install github.com/mxssl/dns@latest
 ```
 
-Docker
+### Docker
 
-```bash
-docker \
-  container \
-  run \
-  --rm \
-  mxssl/dns:v1.0.11 \
-  dns a golang.com
+Multi-arch images (`linux/amd64`, `linux/arm64`) are published to
+[Docker Hub](https://hub.docker.com/r/mxssl/dns). They are built on a
+[distroless](https://github.com/GoogleContainerTools/distroless) base and run as
+a non-root user.
+
+```sh
+docker container run --rm mxssl/dns:latest dns a go.dev
 ```
 
 ## Usage
 
 ```bash
-dns is a CLI for DNS-LG API.
+dns is a CLI for the DNS-LG API (http://www.dns-lg.com).
 
 Usage:
   dns [command]
@@ -95,6 +76,7 @@ Available Commands:
   aaaa        Get IPv6 Host Address (AAAA records)
   cert        Get Certificate (CERT records)
   cname       Get Canonical Name (CNAME records)
+  completion  Generate the autocompletion script for the specified shell
   dhcid       Get DHCP Identifier (DHCID records)
   dlv         Get DNSSEC Lookaside Validation record (DLV records)
   dname       Get Delegation name (DNAME records)
@@ -114,8 +96,8 @@ Available Commands:
   nsec3param  Get NSEC3 parameters (NSEC3PARAM records)
   opt         Get Option record (OPT records)
   ptr         Get Pointer record (PTR records)
-  rptr4       Get reverse (PTR) record from IPv4 addresses
-  rptr6       Get reverse (PTR) record from IPv4 addresses
+  rptr4       Get reverse (PTR) record for an IPv4 address
+  rptr6       Get reverse (PTR) record for an IPv6 address
   rrsig       Get Resource Records Signature (RRSIG records)
   soa         Get Start of Authority (SOA record)
   spf         Get Sender Policy Framework (SPF records)
@@ -125,16 +107,17 @@ Available Commands:
   talink      Get Trust Anchor LINK (TALINK records)
   tlsa        Get TLSA records
   txt         Get Text record (TXT records)
+  version     Print the version number of dns
 
 Flags:
-  -h, --help              help for dns
-      --raw               Raw output without color
-  -r, --resolver string   Choice dns resolver (default "google1")
+  -h, --help[=true|false]   help for dns
+      --raw[=true|false]    Raw output without color
+  -r, --resolver string     DNS resolver to use (cloudflare, google1, google2, he, opendns1, opendns2, quad9) (default "google1")
 
-Use "dns [command] --help" for more information about a command
+Use "dns [command] --help" for more information about a command.
 ```
 
-## Example
+## Examples
 
 ```sh
 dns a go.dev
@@ -183,11 +166,21 @@ dns a go.dev
 }
 ```
 
-## Resolver
+More examples:
 
-`google1` is used by default
+```sh
+dns mx gmail.com -r cloudflare   # MX records via Cloudflare
+dns rptr4 8.8.8.8                # reverse lookup for an IPv4 address
+dns rptr6 2001:4860:4860::8888   # reverse lookup for an IPv6 address
+dns txt go.dev --raw | jq .      # uncolored output, handy for piping
+```
 
-You can use these resolvers:
+If the lookup fails (for example `NXDOMAIN`), the error returned by the API is
+printed and `dns` exits with status 1.
+
+## Resolvers
+
+`google1` is used by default. Pick another one with `-r`/`--resolver`:
 
 | Name       | IP             |
 | ---------- | -------------- |
@@ -201,7 +194,17 @@ You can use these resolvers:
 
 ## Development
 
-[Mage](https://github.com/magefile/mage) is used as an alternative to `make`.
+Requirements: Go 1.27.5+, [golangci-lint](https://golangci-lint.run), Docker
+(for image targets) and optionally [Mage](https://github.com/magefile/mage),
+which is used as an alternative to `make`.
+
+```sh
+go test -race ./...
+golangci-lint run
+go build -o dns .
+```
+
+Mage targets:
 
 ```sh
 mage -l
@@ -215,3 +218,13 @@ Targets:
   gitHubReleaseDryRun    goreleaser dry run
   lint                   the app
 ```
+
+## Releasing
+
+Push a `v*` tag. GitHub Actions runs the linter and tests, publishes binaries
+with [GoReleaser](https://goreleaser.com) and pushes a multi-arch image to
+Docker Hub.
+
+## License
+
+[Apache 2.0](LICENSE)

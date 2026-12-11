@@ -12,73 +12,53 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Package cmd implements the dns command line interface.
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
-	homedir "github.com/mitchellh/go-homedir"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
-var cfgFile string
-
-var resolver string
-
-var raw bool
+var (
+	resolver string
+	raw      bool
+)
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
-	Use:   "dns",
-	Short: "dns is a CLI for DNS-LG API.",
-	Long:  `dns is a CLI for DNS-LG API.`,
+	Use:           "dns",
+	Short:         "dns is a CLI for the DNS-LG API.",
+	Long:          "dns is a CLI for the DNS-LG API (http://www.dns-lg.com).",
+	SilenceUsage:  true,
+	SilenceErrors: true,
 }
 
-// Execute root command
+// Execute runs the root command and exits with a non-zero status on error.
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		fmt.Println(err)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := rootCmd.ExecuteContext(ctx)
+	stop()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
 }
 
 func init() {
-	cobra.OnInitialize(initConfig)
-
 	rootCmd.PersistentFlags().StringVarP(&resolver,
 		"resolver",
 		"r",
 		"google1",
-		"Choice dns resolver")
+		"DNS resolver to use (cloudflare, google1, google2, he, opendns1, opendns2, quad9)")
 
 	rootCmd.PersistentFlags().BoolVar(&raw,
 		"raw",
 		false,
 		"Raw output without color")
-}
-
-func initConfig() {
-	if cfgFile != "" {
-		// Use config file from the flag.
-		viper.SetConfigFile(cfgFile)
-	} else {
-		// Find home directory.
-		home, err := homedir.Dir()
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(1)
-		}
-
-		// Search config in home directory with name ".dns" (without extension).
-		viper.AddConfigPath(home)
-		viper.SetConfigName(".dns")
-	}
-
-	viper.AutomaticEnv()
-
-	if err := viper.ReadInConfig(); err == nil {
-		fmt.Println("Using config file:", viper.ConfigFileUsed())
-	}
 }

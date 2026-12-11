@@ -1,27 +1,30 @@
-FROM golang:1.27.3-alpine3.23 AS builder
+# syntax=docker/dockerfile:1
 
-ENV GO111MODULE=on
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS builder
+
 ARG VERSION=dev
+ARG TARGETOS
+ARG TARGETARCH
 
-WORKDIR /go/src/github.com/mxssl/dns
+WORKDIR /src
+
+# Download dependencies first to make better use of the layer cache.
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod \
+	go mod download && go mod verify
+
 COPY . .
 
-# Install external dependcies
-RUN apk add --no-cache \
-	ca-certificates \
-	curl \
-	git
+RUN --mount=type=cache,target=/go/pkg/mod \
+	--mount=type=cache,target=/root/.cache/go-build \
+	CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+	go build -trimpath -ldflags "-s -w -X github.com/mxssl/dns/cmd.version=${VERSION}" -o /out/dns .
 
-# Compile binary
+# Minimal runtime image: no shell, no package manager, runs as non-root.
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 
-RUN CGO_ENABLED=0 \
-	GOOS=`go env GOHOSTOS` \
-	GOARCH=`go env GOHOSTARCH` \
-	go build -v -o dns -ldflags "-X github.com/mxssl/dns/cmd.version=$VERSION"
+COPY --from=builder /out/dns /usr/local/bin/dns
 
-# Copy compiled binary to clear Alpine Linux image
-FROM alpine:3.24
-WORKDIR /
-RUN apk add --no-cache ca-certificates
-COPY --from=builder /go/src/github.com/mxssl/dns/dns /usr/local/bin/dns
-RUN chmod +x /usr/local/bin/dns
+USER nonroot:nonroot
+
+CMD ["dns", "--help"]

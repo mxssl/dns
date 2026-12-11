@@ -1,5 +1,4 @@
 //go:build mage
-// +build mage
 
 package main
 
@@ -10,15 +9,15 @@ import (
 	"github.com/magefile/mage/sh"
 )
 
-// BinaryName ...
+// BinaryName is the name of the compiled binary.
 var BinaryName = "dns"
 
-// DockerRegistry ...
+// DockerRegistry is the Docker Hub namespace images are pushed to.
 var DockerRegistry = "mxssl"
 
 // Build the app
 func Build() error {
-	if err := sh.Run("go", "build", "-v", "-o", BinaryName); err != nil {
+	if err := sh.RunWith(map[string]string{"CGO_ENABLED": "0"}, "go", "build", "-v", "-trimpath", "-o", BinaryName); err != nil {
 		return err
 	}
 	fmt.Printf("%s is successfully built\n", BinaryName)
@@ -27,16 +26,13 @@ func Build() error {
 
 // Lint the app
 func Lint() error {
-	if err := sh.RunV("golangci-lint", "run"); err != nil {
-		return err
-	}
-	return nil
+	return sh.RunV("golangci-lint", "run")
 }
 
 // Clean delete compiled binary
 func Clean() error {
 	if !fileExists(BinaryName) {
-		return fmt.Errorf("cannnot delete binary: %s doesn't exist", BinaryName)
+		return fmt.Errorf("cannot delete binary: %s doesn't exist", BinaryName)
 	}
 	if err := sh.Run("rm", "-f", BinaryName); err != nil {
 		return err
@@ -47,7 +43,7 @@ func Clean() error {
 
 // DockerBuild build container with latest tag
 func DockerBuild() error {
-	containerWithTag := fmt.Sprintf(DockerRegistry + "/" + BinaryName + ":" + "latest")
+	containerWithTag := DockerRegistry + "/" + BinaryName + ":latest"
 	fmt.Printf("Image: %s\n", containerWithTag)
 
 	if err := sh.RunV("docker", "build", "--tag", containerWithTag, "."); err != nil {
@@ -59,7 +55,7 @@ func DockerBuild() error {
 
 // DockerTestRun test run latest container
 func DockerTestRun() error {
-	containerWithTag := fmt.Sprintf(DockerRegistry + "/" + BinaryName + ":" + "latest")
+	containerWithTag := DockerRegistry + "/" + BinaryName + ":latest"
 	fmt.Printf("Image: %s\n", containerWithTag)
 
 	if err := sh.RunV("docker", "container", "run", containerWithTag, "dns", "a", "google.com"); err != nil {
@@ -69,7 +65,7 @@ func DockerTestRun() error {
 	return nil
 }
 
-// DockerRelease build and push container to the registry
+// DockerRelease build and push multi-arch container to the registry
 func DockerRelease() error {
 	fmt.Printf("Registry: %s\n", DockerRegistry)
 	tag, err := getLastGitTag()
@@ -82,15 +78,11 @@ func DockerRelease() error {
 
 	ver := fmt.Sprintf("VERSION=%s", tag)
 
-	if err := sh.RunV("docker", "build", "--build-arg", ver, "--tag", containerWithTag, "."); err != nil {
-		return err
-	}
-
-	if err := sh.RunV("docker", "push", containerWithTag); err != nil {
-		return err
-	}
-
-	return nil
+	return sh.RunV("docker", "buildx", "build",
+		"--platform", "linux/amd64,linux/arm64",
+		"--build-arg", ver,
+		"--tag", containerWithTag,
+		"--push", ".")
 }
 
 // GitHubReleaseDryRun goreleaser dry run
@@ -103,7 +95,7 @@ func GitHubReleaseDryRun() error {
 
 	_, ok := os.LookupEnv("GITHUB_TOKEN")
 	if !ok {
-		fmt.Println("env variable GITHUB_TOKEN is not set\n")
+		fmt.Println("env variable GITHUB_TOKEN is not set")
 	}
 
 	if err := sh.RunV("goreleaser", "release", "--clean", "--snapshot", "--skip=publish"); err != nil {
@@ -134,7 +126,7 @@ func GitHubRelease() error {
 // check that file exists
 func fileExists(filename string) bool {
 	info, err := os.Stat(filename)
-	if os.IsNotExist(err) {
+	if err != nil {
 		return false
 	}
 	return !info.IsDir()
@@ -144,7 +136,7 @@ func fileExists(filename string) bool {
 func getLastGitTag() (string, error) {
 	tag, err := sh.Output("git", "describe", "--abbrev=0", "--tags")
 	if err != nil {
-		return "", nil
+		return "", fmt.Errorf("get latest git tag: %w", err)
 	}
 	return tag, nil
 }
