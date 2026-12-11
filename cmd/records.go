@@ -80,7 +80,7 @@ func reverseCmd(name, short string, valid func(netip.Addr) bool, family string) 
 			if err != nil || !valid(addr) {
 				return fmt.Errorf("%q is not a valid %s address", args[0], family)
 			}
-			b, err := queries.ReversePTR(cmd.Context(), resolver, addr.String())
+			b, err := queries.ReversePTR(cmd.Context(), resolver, addr.WithZone("").String())
 			return printResult(cmd, b, err)
 		},
 	}
@@ -95,7 +95,7 @@ func printResult(cmd *cobra.Command, b []byte, err error) error {
 				return errors.Join(err, perr)
 			}
 		} else if apiErr.StatusCode == http.StatusNotFound {
-			return fmt.Errorf("%w (unknown resolver %q?)", err, resolver)
+			return fmt.Errorf("%w (unknown resolver %q or invalid name?)", err, resolver)
 		}
 		return err
 	}

@@ -65,7 +65,7 @@ func DockerTestRun() error {
 	return nil
 }
 
-// DockerRelease build and push container to the registry
+// DockerRelease build and push multi-arch container to the registry
 func DockerRelease() error {
 	fmt.Printf("Registry: %s\n", DockerRegistry)
 	tag, err := getLastGitTag()
@@ -78,15 +78,11 @@ func DockerRelease() error {
 
 	ver := fmt.Sprintf("VERSION=%s", tag)
 
-	if err := sh.RunV("docker", "build", "--build-arg", ver, "--tag", containerWithTag, "."); err != nil {
-		return err
-	}
-
-	if err := sh.RunV("docker", "push", containerWithTag); err != nil {
-		return err
-	}
-
-	return nil
+	return sh.RunV("docker", "buildx", "build",
+		"--platform", "linux/amd64,linux/arm64",
+		"--build-arg", ver,
+		"--tag", containerWithTag,
+		"--push", ".")
 }
 
 // GitHubReleaseDryRun goreleaser dry run

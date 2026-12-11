@@ -50,6 +50,39 @@ func TestReversePTR(t *testing.T) {
 	}
 }
 
+func TestRecordEscaping(t *testing.T) {
+	var gotPath string
+	newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.EscapedPath()
+		_, _ = w.Write([]byte(`{}`))
+	})
+
+	if _, err := Record(t.Context(), "google1", "a", "a%b"); err != nil {
+		t.Fatalf("Record() error = %v", err)
+	}
+	if want := "/google1/a%25b/a"; gotPath != want {
+		t.Errorf("request path = %q, want %q", gotPath, want)
+	}
+}
+
+func TestRecordRejectsPathInput(t *testing.T) {
+	newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request to %s", r.URL.Path)
+	})
+
+	for _, tc := range []struct{ resolver, domain string }{
+		{"google1", "foo/../bar"},
+		{"google1", ".."},
+		{"google1", "."},
+		{"google1", ""},
+		{"../quad9", "example.com"},
+	} {
+		if _, err := Record(t.Context(), tc.resolver, "a", tc.domain); err == nil {
+			t.Errorf("Record(%q, %q) error = nil, want error", tc.resolver, tc.domain)
+		}
+	}
+}
+
 func TestRecordErrors(t *testing.T) {
 	tests := []struct {
 		name     string

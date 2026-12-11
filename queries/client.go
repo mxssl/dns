@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -34,9 +35,9 @@ func (e *APIError) Error() string {
 // Record queries resolver for records of type recordType for domain and
 // returns the raw JSON answer.
 func Record(ctx context.Context, resolver, recordType, domain string) ([]byte, error) {
-	u, err := url.JoinPath(APIURL, resolver, domain, recordType)
+	u, err := buildURL(resolver, domain, recordType)
 	if err != nil {
-		return nil, fmt.Errorf("build request url: %w", err)
+		return nil, err
 	}
 	return get(ctx, u)
 }
@@ -44,12 +45,34 @@ func Record(ctx context.Context, resolver, recordType, domain string) ([]byte, e
 // ReversePTR queries resolver for the reverse (PTR) record of ip and returns
 // the raw JSON answer.
 func ReversePTR(ctx context.Context, resolver, ip string) ([]byte, error) {
-	u, err := url.JoinPath(APIURL, resolver, "x", ip)
+	u, err := buildURL(resolver, "x", ip)
 	if err != nil {
-		return nil, fmt.Errorf("build request url: %w", err)
+		return nil, err
 	}
 	return get(ctx, u)
 }
+
+// buildURL joins path segments onto APIURL, escaping each one. Segments that
+// would change the path structure (empty, ".", "..", or containing "/") are
+// rejected so user input cannot redirect the request.
+func buildURL(segments ...string) (string, error) {
+	escaped := make([]string, 0, len(segments))
+	for _, seg := range segments {
+		if seg == "" || seg == "." || seg == ".." || strings.Contains(seg, "/") {
+			return "", fmt.Errorf("invalid argument %q", seg)
+		}
+		escaped = append(escaped, url.PathEscape(seg))
+	}
+	u, err := url.JoinPath(APIURL, escaped...)
+	if err != nil {
+		return "", fmt.Errorf("build request url: %w", err)
+	}
+	return u, nil
+}
+
+// jsonOpts relaxes RFC 7493 checks so unusual record data (e.g. binary TXT
+// records) is still accepted, matching encoding/json's Valid.
+var jsonOpts = []jsontext.Options{jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)}
 
 func get(ctx context.Context, u string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -71,13 +94,13 @@ func get(ctx context.Context, u string) ([]byte, error) {
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		apiErr := &APIError{StatusCode: resp.StatusCode, Status: resp.Status}
-		if jsontext.Value(body).IsValid() {
+		if jsontext.Value(body).IsValid(jsonOpts...) {
 			apiErr.Body = body
 		}
 		return nil, apiErr
 	}
 
-	if !jsontext.Value(body).IsValid() {
+	if !jsontext.Value(body).IsValid(jsonOpts...) {
 		return nil, fmt.Errorf("dns-lg api: response is not valid JSON")
 	}
 	return body, nil
