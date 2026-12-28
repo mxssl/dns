@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/magefile/mage v1.17.2
 	github.com/spf13/cobra v1.10.2
-	github.com/tidwall/pretty v1.3.1
+	github.com/tidwall/pretty v1.4.0
 )
 
 require (
