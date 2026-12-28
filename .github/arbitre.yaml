@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jdx/arbitre/main/schema/arbitre-config.json
+rules:
+  # Dependabot cooldown is not wanted in this repository.
+  dependabot-cooldown: off
+update:
+  cooldown-days: 0
+  freeze: true
